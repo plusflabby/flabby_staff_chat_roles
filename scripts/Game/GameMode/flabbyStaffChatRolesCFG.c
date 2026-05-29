@@ -1,7 +1,9 @@
+// Configuration persistence for staff chat roles.
 class flabbyStaffChatRolesConfig
 {
-	private static string persistedFileLocation = "$profile:CustomColoredRoles_Config.json";
+	private static string persistedFileLocation = "$profile:CustomColoredRoles_Config.json"; // Profile-scoped JSON config path.
 	
+	// Loads config from disk, or returns defaults when missing.
 	static flabbyStaffChatRolesConfigFile GetConfig()
 	{
 		SCR_JsonLoadContext loader = new SCR_JsonLoadContext();
@@ -16,13 +18,12 @@ class flabbyStaffChatRolesConfig
 		return cfg;
 	}
 	
+	// Saves config to disk as pretty JSON.
 	static void SaveConfig(notnull flabbyStaffChatRolesConfigFile pConfig)
 	{
-		ContainerSerializationSaveContext writer = new ContainerSerializationSaveContext();
-		BaseJsonSerializationSaveContainer jsonContainer = new PrettyJsonSaveContainer();
-		writer.SetContainer(jsonContainer);
-		writer.Write(pConfig);
-		jsonContainer.SaveToFile(persistedFileLocation);
+		SCR_JsonSaveContext writer = new SCR_JsonSaveContext();
+		writer.WriteValue("pConfig", pConfig);
+		writer.SaveToFile(persistedFileLocation);
 	}
 }
 
