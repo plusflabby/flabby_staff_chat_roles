@@ -1,28 +1,28 @@
-modded class flabby_staff_chat_roles_configuration
+class FCR_Color
 {
-	//! Edit a role's color
-	static string editMessageColor(string roleName, string r, string g, string b, string a)
+	static bool Number(string s, int max)
 	{
-		string returnMessage = "Role does not exist.";
-		
-		flabbyStaffChatRolesConfigFile cfg = flabbyStaffChatRolesConfig.GetConfig();
-		foreach (flabbyStaffChatRolesConfigRole role : cfg.GetRoles())
-		{
-			if (role.m_sName == roleName)
-			{
-				role.m_sColor = string.Format("%1 %2 %3 %4", r, g, b, a);
-				returnMessage = "Success!";
-				break;
-			}
-		}
-		
-		if (returnMessage == "Success!")
-		{
-			flabbyStaffChatRolesConfig.SaveConfig(cfg);
-			flabby_StaffChatRolesGameModeComponent gmc = flabby_StaffChatRolesGameModeComponent.Cast(GetGame().GetGameMode().FindComponent(flabby_StaffChatRolesGameModeComponent));
-			if (gmc) gmc.UpdatePlayersAndRoles();
-		}
-		
-		return returnMessage;
+		if (s.IsEmpty() || s.Length() > 9) return false;
+		for (int i = 0; i < s.Length(); i++)
+			if (s.ToAscii(i) < 48 || s.ToAscii(i) > 57) return false;
+		return s.ToInt() <= max;
+	}
+
+	static bool Valid(string rgba)
+	{
+		array<string> channels = {};
+		rgba.Split(" ", channels, true);
+		if (channels.Count() != 4) return false;
+		foreach (string channel : channels)
+			if (!Number(channel, 255)) return false;
+		return true;
+	}
+
+	static Color Read(string rgba)
+	{
+		if (!Valid(rgba)) return Color.White;
+		array<string> c = {};
+		rgba.Split(" ", c, true);
+		return Color.FromSRGBA(c[0].ToInt(), c[1].ToInt(), c[2].ToInt(), c[3].ToInt());
 	}
 }

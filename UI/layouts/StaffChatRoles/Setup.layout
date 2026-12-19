@@ -1,0 +1,18 @@
+ButtonWidgetClass {
+ Name "StaffRoles"
+ Slot FrameWidgetSlot { Anchor 1 0 1 0 PositionX -274 OffsetLeft -274 PositionY 40 OffsetTop 40 SizeX 224 OffsetRight 50 SizeY 43 OffsetBottom -83 }
+ Color 0.78 0.47 0.13 1
+ {
+  TextWidgetClass {
+   Name "StaffRolesText"
+   Slot FrameWidgetSlot { Anchor 0 0 0 0 PositionX 12 OffsetLeft 12 PositionY 0 OffsetTop 0 SizeX 206 OffsetRight -218 SizeY 43 OffsetBottom -43 }
+   "Ignore Cursor" 1
+   Color 0.91 0.94 0.94 1
+   Text "Staff Chat Roles"
+   "Font Size" 20
+   "Vertical Alignment" Center
+   FontProperties FontProperties { Font "{EABA4FE9D014CCEF}UI/Fonts/RobotoCondensed/RobotoCondensed_Bold.fnt" }
+  }
+
+ }
+}

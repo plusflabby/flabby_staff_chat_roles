@@ -2,3 +2,7 @@ worlds
 resourceDatabase.rdb
 UserMaps.desc
 .vscode
+.superpowers
+AGENTS.md
+/Tools/*
+/WorkshopCopy

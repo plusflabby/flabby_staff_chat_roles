@@ -1,80 +1,97 @@
-modded class flabby_staff_chat_roles_configuration
+class FCR_Edit : JsonApiStruct
 {
-	//! Add a role to player
-	//! Also adds prefix to player if online
-	static string addRoleToPlayer(string playerIdentifier, string roleName)
+	string action, key, value, extra, priority;
+
+	void FCR_Edit()
 	{
-		flabbyStaffChatRolesConfigFile cfg = flabbyStaffChatRolesConfig.GetConfig();
-		bool roleExist = false;
-		foreach (flabbyStaffChatRolesConfigRole role : cfg.GetRoles())
-		{
-			if (role.m_sName == roleName)
-			{
-				roleExist = true;
-				break;
-			}
-		}
-		if (!roleExist) return string.Format("%1 role does not exist.", roleName);
-		
-		bool playerExist = false;
-		foreach (flabbyStaffChatRolesConfigPlayer player : cfg.GetPlayers())
-		{
-			if (player.m_sBohemiaIdentifier == playerIdentifier)
-			{
-				if (player.m_aRoles.Find(roleName) < 0) player.m_aRoles.Insert(roleName);
-				playerExist = true;
-				break;
-			}
-		}
-		
-		if (!playerExist)
-		{
-			flabbyStaffChatRolesConfigPlayer player = new flabbyStaffChatRolesConfigPlayer();
-			player.m_aRoles = {roleName};
-			player.m_sBohemiaIdentifier = playerIdentifier;
-			cfg.AddPlayer(player);
-		}
-		
-		flabbyStaffChatRolesConfig.SaveConfig(cfg);
-		
-		flabby_StaffChatRolesGameModeComponent gmc = flabby_StaffChatRolesGameModeComponent.Cast(GetGame().GetGameMode().FindComponent(flabby_StaffChatRolesGameModeComponent));
-		if (gmc) gmc.UpdatePlayersAndRoles();
-		
-		return string.Format("Success, added %2 role to player %1.", playerIdentifier, roleName);
+		RegV("action");
+		RegV("key");
+		RegV("value");
+		RegV("extra");
+		RegV("priority");
 	}
-	
-	static string removeRoleFromPlayer(string playerIdentifier, string roleName)
+
+	static FCR_Edit Make(string verb, string k = "", string v = "", string color = "", string rank = "")
 	{
-		flabbyStaffChatRolesConfigFile cfg = flabbyStaffChatRolesConfig.GetConfig();
-		bool removedRole = false;
-		foreach (flabbyStaffChatRolesConfigPlayer player : cfg.GetPlayers())
-		{
-			if (player.m_sBohemiaIdentifier == playerIdentifier)
-			{
-				player.m_aRoles.RemoveItem(roleName);
-				removedRole = true;
-				break;
-			}
-		}
-		
-		if (!removedRole) return "No player exists with this identifier.";
-		
-		flabbyStaffChatRolesConfig.SaveConfig(cfg);
-		
-		// Update on clients
-		flabby_StaffChatRolesGameModeComponent gmc = flabby_StaffChatRolesGameModeComponent.Cast(GetGame().GetGameMode().FindComponent(flabby_StaffChatRolesGameModeComponent));
-		if (gmc) gmc.UpdatePlayersAndRoles();
-		
-		return string.Format("Success, removed role %1 from identifier %2.", roleName, playerIdentifier);
+		FCR_Edit edit = new FCR_Edit();
+		edit.action = verb;
+		edit.key = k;
+		edit.value = v;
+		edit.extra = color;
+		edit.priority = rank;
+		return edit;
 	}
-	
-	static void clearPlayers()
+
+	static bool ValidUID(string id)
 	{
-		flabbyStaffChatRolesConfigFile cfg = flabbyStaffChatRolesConfig.GetConfig();
-		cfg.ClearPlayers();
-		flabbyStaffChatRolesConfig.SaveConfig(cfg);
-		
-		flabby_StaffChatRolesGameModeComponent gmc = flabby_StaffChatRolesGameModeComponent.Cast(GetGame().GetGameMode().FindComponent(flabby_StaffChatRolesGameModeComponent));
-		if (gmc) gmc.UpdatePlayersAndRoles();
+		if (id.Length() != 36) return false;
+		string hex = "0123456789abcdefABCDEF";
+		for (int i = 0; i < 36; i++)
+		{
+			string ch = id.Substring(i, 1);
+			if (i == 8 || i == 13 || i == 18 || i == 23)
+			{
+				if (ch != "-") return false;
+			}
+			else if (hex.IndexOf(ch) < 0) return false;
+		}
+		return true;
+	}
+
+	string Execute(FCR_State s, bool admin)
+	{
+		flabbyStaffChatRolesConfigFile cfg = s.config;
+		if (action == "assign" || action == "unassign")
+		{
+			if (!ValidUID(key) || !s.Role(value)) return "Check Bohemia ID and role";
+			flabbyStaffChatRolesConfigPlayer p = s.Player(key);
+			if (action == "unassign")
+			{
+				if (!p || !p.m_aRoles.Contains(value)) return "Role not assigned";
+				p.m_aRoles.RemoveOrdered(p.m_aRoles.Find(value));
+				return "";
+			}
+			if (!p)
+			{
+				p = new flabbyStaffChatRolesConfigPlayer();
+				p.m_sBohemiaIdentifier = key;
+				cfg.AddPlayer(p);
+			}
+			if (p.m_aRoles.Contains(value)) return "Already assigned";
+			p.m_aRoles.Insert(value);
+			return "";
+		}
+		if (action == "names" || action == "strict")
+		{
+			if (action == "names") cfg.m_bUpdatePlayerNamesOnConnections = !cfg.m_bUpdatePlayerNamesOnConnections;
+			else cfg.m_bRequireNameAndGuidMatch = !cfg.m_bRequireNameAndGuidMatch;
+			return "";
+		}
+		if (action == "role" || action == "delete" || action == "rename" || action == "color")
+			return FCR_Roles.Change(s, this);
+		if (!admin) return "Administrator required";
+		switch (action)
+		{
+			case "forget":
+				flabbyStaffChatRolesConfigPlayer former = s.Player(key);
+				if (!s.archive.FindProfile(key) || (former && !former.m_aRoles.IsEmpty())) return "Only former profiles can be deleted";
+				if (former) cfg.RemovePlayer(former);
+				s.archive.Forget(key);
+				break;
+			case "clearPlayers": cfg.ClearPlayers(); break;
+			case "clearRoles":
+				cfg.ClearPlayers();
+				cfg.ClearRoles();
+				break;
+			case "allow":
+				if (!ValidUID(key) || s.managers.Contains(key)) return "Invalid or duplicate ID";
+				s.managers.Insert(key);
+				break;
+			case "deny":
+				if (!s.managers.RemoveItem(key)) return "Unknown manager";
+				break;
+			default: return "Unknown action";
+		}
+		return "";
 	}
 }

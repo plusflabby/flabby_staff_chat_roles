@@ -1,111 +1,94 @@
-modded class flabby_staff_chat_roles_configuration
+class FCR_Roles
 {
-	//! Add a new role
-	static string addRoleCategory(string roleName)
+	static bool HasAssignments(FCR_State state)
 	{
-		flabbyStaffChatRolesConfigFile cfg = flabbyStaffChatRolesConfig.GetConfig();
-		bool roleExist = false;
-		foreach (flabbyStaffChatRolesConfigRole role : cfg.GetRoles())
+		foreach (flabbyStaffChatRolesConfigPlayer player : state.config.GetPlayers())
 		{
-			if (role.m_sName == roleName)
-			{
-				roleExist = true;
-				break;
-			}
+			if (!player.m_aRoles.IsEmpty()) return true;
 		}
-		
-		if (roleExist) return string.Format("Error, role %1 already exists", roleName);
-		
-		flabbyStaffChatRolesConfigRole role = new flabbyStaffChatRolesConfigRole();
-		role.m_sName = roleName;
-		cfg.AddRole(role);
-		
-		flabbyStaffChatRolesConfig.SaveConfig(cfg);
-	
-		flabby_StaffChatRolesGameModeComponent gmc = flabby_StaffChatRolesGameModeComponent.Cast(GetGame().GetGameMode().FindComponent(flabby_StaffChatRolesGameModeComponent));
-		if (gmc) gmc.UpdatePlayersAndRoles();
-		
-		return string.Format("Success, added role %1", roleName);
+		return false;
 	}
-	
-	//! Remove role
-	//! Also remove prefix from players with role
-	static void removeRoleCategory(string roleName)
+
+	static bool RequiresAdminReload(FCR_State live, FCR_State next)
 	{
-		flabbyStaffChatRolesConfigFile cfg = flabbyStaffChatRolesConfig.GetConfig();
-		bool removedRole = false;
-		foreach (flabbyStaffChatRolesConfigRole role : cfg.GetRoles())
-		{
-			if (role.m_sName == roleName)
-			{
-				cfg.RemoveRole(role);
-				removedRole = true;
-				break;
-			}
-		}
-		
-		if (!removedRole) return;
-		
-		foreach (flabbyStaffChatRolesConfigPlayer player : cfg.GetPlayers())
-		{
-			player.m_aRoles.RemoveItem(roleName);
-		}
-		
-		flabbyStaffChatRolesConfig.SaveConfig(cfg);
-	
-		flabby_StaffChatRolesGameModeComponent gmc = flabby_StaffChatRolesGameModeComponent.Cast(GetGame().GetGameMode().FindComponent(flabby_StaffChatRolesGameModeComponent));
-		if (gmc) gmc.UpdatePlayersAndRoles();
+		if (!live.config.GetRoles().IsEmpty() && next.config.GetRoles().IsEmpty()) return true;
+		if (!live.config.GetPlayers().IsEmpty() && next.config.GetPlayers().IsEmpty()) return true;
+		return HasAssignments(live) && !HasAssignments(next);
 	}
-	
-	//! Remove all roles
-	//! Also remove prefix from players with role
-	static void clearRoles()
+
+	static bool ValidName(string name)
 	{
-		flabbyStaffChatRolesConfigFile cfg = flabbyStaffChatRolesConfig.GetConfig();
-		cfg.ClearPlayers();
-		cfg.ClearRoles();
-		flabbyStaffChatRolesConfig.SaveConfig(cfg);
-		
-		flabby_StaffChatRolesGameModeComponent gmc = flabby_StaffChatRolesGameModeComponent.Cast(GetGame().GetGameMode().FindComponent(flabby_StaffChatRolesGameModeComponent));
-		if (gmc) gmc.UpdatePlayersAndRoles();
+		return !name.IsEmpty() && name.Length() <= 64 && name.Trim() == name && !name.Contains("|") && !name.Contains("\n") && !name.Contains("\r") && !name.Contains("<") && !name.Contains(">");
 	}
-	
-	//! Edit a role's name to a new name
-	//! Also updates prefix to players if online
-	static void editRoleName(string roleName, string roleNameNew)
+
+	static string Change(FCR_State s, FCR_Edit edit)
 	{
-		if (roleName == roleNameNew) return;
-	
-		flabbyStaffChatRolesConfigFile cfg = flabbyStaffChatRolesConfig.GetConfig();
-		bool roleExist = false;
-		bool newRoleExist = false;
-		foreach (flabbyStaffChatRolesConfigRole role : cfg.GetRoles())
+		flabbyStaffChatRolesConfigRole role = s.Role(edit.key);
+		if (!role && (edit.action != "role" || !edit.key.IsEmpty())) return "Unknown role";
+		bool remove = edit.action == "delete";
+		if (edit.action == "color")
 		{
-			if (role.m_sName == roleNameNew)
+			if (!FCR_Color.Valid(edit.extra)) return "Invalid RGBA";
+			role.m_sColor = edit.extra;
+			return "";
+		}
+		if (!remove)
+		{
+			if (!ValidName(edit.value)) return "Invalid role name";
+			if (edit.key != edit.value && s.Role(edit.value)) return "Duplicate role";
+			if (edit.action == "role")
 			{
-				newRoleExist = true;
-				break;
+				if (!FCR_Color.Number(edit.priority, 999999999)) return "Enter a nonnegative priority";
+				if (!edit.extra.IsEmpty() && !FCR_Color.Valid(edit.extra)) return "Invalid RGBA";
+				if (!role)
+				{
+					role = new flabbyStaffChatRolesConfigRole();
+					s.config.AddRole(role);
+				}
+				role.m_iPriority = edit.priority.ToInt();
+				role.m_sColor = edit.extra;
 			}
-			
-			if (role.m_sName == roleName)
+			role.m_sName = edit.value;
+		}
+		else s.config.RemoveRole(role);
+
+		if (!edit.key.IsEmpty())
+		{
+			foreach (flabbyStaffChatRolesConfigPlayer p : s.config.GetPlayers())
 			{
-				roleExist = true;
-				role.m_sName = roleNameNew;
-				break;
+				int idx = p.m_aRoles.Find(edit.key);
+				if (idx < 0) continue;
+				if (remove) p.m_aRoles.RemoveOrdered(idx);
+				else p.m_aRoles[idx] = edit.value;
 			}
 		}
-		
-		if (newRoleExist) return;
-		if (!roleExist) return;
-		
-		foreach (flabbyStaffChatRolesConfigPlayer player : cfg.GetPlayers())
+		return "";
+	}
+
+	static bool Valid(FCR_State s)
+	{
+		if (!s || !s.config || !s.config.GetRoles() || !s.config.GetPlayers() || !s.managers) return false;
+		array<string> seen = {};
+		foreach (flabbyStaffChatRolesConfigRole role : s.config.GetRoles())
 		{
-			if (player.m_aRoles.RemoveItem(roleName)) player.m_aRoles.Insert(roleNameNew);
+			if (!role || role.roleId < 0 || (role.roleId && s.ById(role.roleId) != role) || !ValidName(role.m_sName) || seen.Contains(role.m_sName) || role.m_iPriority < 0) return false;
+			if (!role.m_sColor.IsEmpty() && !FCR_Color.Valid(role.m_sColor)) return false;
+			seen.Insert(role.m_sName);
 		}
-		
-		flabbyStaffChatRolesConfig.SaveConfig(cfg);
-		
-		flabby_StaffChatRolesGameModeComponent gmc = flabby_StaffChatRolesGameModeComponent.Cast(GetGame().GetGameMode().FindComponent(flabby_StaffChatRolesGameModeComponent));
-		if (gmc) gmc.UpdatePlayersAndRoles();
+		seen.Clear();
+		foreach (flabbyStaffChatRolesConfigPlayer p : s.config.GetPlayers())
+		{
+			if (!p || !p.m_aRoles || !FCR_Edit.ValidUID(p.m_sBohemiaIdentifier) || seen.Contains(p.m_sBohemiaIdentifier)) return false;
+			seen.Insert(p.m_sBohemiaIdentifier);
+			array<string> assigned = {};
+			foreach (string name : p.m_aRoles)
+			{
+				if (!s.Role(name) || assigned.Contains(name)) return false;
+				assigned.Insert(name);
+			}
+		}
+		foreach (string id : s.managers)
+			if (!FCR_Edit.ValidUID(id)) return false;
+		return true;
 	}
 }
